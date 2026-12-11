@@ -1,0 +1,8 @@
+services:
+  studio:
+    build: .
+    ports: ["4310:4310"]
+    volumes: ["studio-data:/data"]
+    restart: unless-stopped
+volumes:
+  studio-data:

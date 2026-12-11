@@ -1,0 +1,123 @@
+/*
+ * Document typography – shared by the editor surface (.ms-doc inside ProseMirror)
+ * and the PDF print page, so what you write is what you export.
+ */
+.ms-doc {
+  --ms-text: #17171c;
+  --ms-muted: #5d5f6b;
+  --ms-border: #e6e4ee;
+  --ms-accent: #6a4cff;
+  --ms-accent-soft: #f3f0ff;
+  --ms-code-bg: #f7f6fb;
+  --ms-fig-max-h: 880;
+  color: var(--ms-text);
+  font-family: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.68;
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+.ms-doc > :first-child { margin-top: 0; }
+
+.ms-doc h1, .ms-doc h2, .ms-doc h3, .ms-doc h4, .ms-doc h5, .ms-doc h6 {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  margin: 1.6em 0 0.5em;
+  color: #0f0f14;
+}
+.ms-doc h1 { font-size: 30px; letter-spacing: -0.025em; margin-top: 0.4em; }
+.ms-doc h2 { font-size: 22px; padding-bottom: 0.25em; }
+.ms-doc h3 { font-size: 18px; }
+.ms-doc h4 { font-size: 16px; }
+.ms-doc h5, .ms-doc h6 { font-size: 14px; color: var(--ms-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+.ms-doc p { margin: 0.65em 0; }
+.ms-doc a { color: var(--ms-accent); text-decoration: underline; text-decoration-color: rgba(106, 76, 255, 0.35); text-underline-offset: 2px; }
+.ms-doc strong { font-weight: 650; }
+
+.ms-doc ul, .ms-doc ol { padding-left: 1.5em; margin: 0.6em 0; }
+.ms-doc li { margin: 0.2em 0; }
+.ms-doc li > p { margin: 0.15em 0; }
+.ms-doc li::marker { color: #8b8d99; }
+
+/* Task lists */
+.ms-doc ul[data-type='taskList'], .ms-doc ul.contains-task-list { list-style: none; padding-left: 0.2em; }
+.ms-doc ul[data-type='taskList'] li, .ms-doc li.task-list-item { display: flex; gap: 0.55em; align-items: flex-start; }
+.ms-doc ul[data-type='taskList'] li > label { margin-top: 0.28em; user-select: none; }
+.ms-doc ul[data-type='taskList'] li > div { flex: 1; }
+.ms-doc input[type='checkbox'] { accent-color: var(--ms-accent); width: 15px; height: 15px; margin: 0; }
+.ms-doc li.task-list-item > input { margin-top: 0.3em; flex: none; }
+
+.ms-doc blockquote {
+  margin: 1em 0;
+  padding: 0.65em 1em;
+  border-left: 3px solid var(--ms-accent);
+  background: var(--ms-accent-soft);
+  border-radius: 0 10px 10px 0;
+  color: #2b2a38;
+}
+.ms-doc blockquote > :first-child { margin-top: 0; }
+.ms-doc blockquote > :last-child { margin-bottom: 0; }
+
+.ms-doc hr { border: none; border-top: 1px solid var(--ms-border); margin: 2em 0; }
+
+.ms-doc code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+  background: var(--ms-code-bg);
+  border: 1px solid var(--ms-border);
+  border-radius: 5px;
+  padding: 0.08em 0.35em;
+}
+.ms-doc pre {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--ms-code-bg);
+  border: 1px solid var(--ms-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 1em 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 4;
+}
+.ms-doc pre code { background: none; border: none; padding: 0; font-size: inherit; }
+
+.ms-doc table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 1.1em 0; font-size: 13px; line-height: 1.5; border: 1px solid var(--ms-border); border-radius: 10px; overflow: hidden; table-layout: auto; }
+.ms-doc th, .ms-doc td { border-bottom: 1px solid var(--ms-border); border-right: 1px solid var(--ms-border); padding: 7px 10px; text-align: left; vertical-align: top; }
+.ms-doc th:last-child, .ms-doc td:last-child { border-right: none; }
+.ms-doc tr:last-child > td { border-bottom: none; }
+.ms-doc th { background: #faf9fd; font-weight: 600; color: #26252f; }
+.ms-doc th p, .ms-doc td p { margin: 0; }
+.ms-doc td code, .ms-doc th code { font-size: 0.85em; white-space: nowrap; }
+
+/* Figures – annotated screenshots. Size rule shared with the PDF: never upscale,
+   fit the column, and cap height so a tall capture always fits on one page. */
+.ms-doc .ms-figure { margin: 1.25em 0; text-align: center; line-height: 0; }
+.ms-doc .ms-figure > svg, .ms-doc .ms-figure > img {
+  display: inline-block;
+  width: min(100%, calc(var(--w) * 1px), calc(var(--ms-fig-max-h) * 1px * var(--w) / var(--h)));
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(20, 16, 50, 0.08), 0 1px 2px rgba(20, 16, 50, 0.06);
+  background: transparent;
+}
+.ms-doc .ms-figure-missing { display: inline-flex; align-items: center; justify-content: center; min-height: 80px; padding: 16px; border: 1px dashed var(--ms-border); border-radius: 8px; color: var(--ms-muted); font-size: 13px; line-height: 1.4; }
+
+/* highlight.js / lowlight token colours (same class names in both renderers) */
+.ms-doc .hljs-comment, .ms-doc .hljs-quote { color: #8a8d99; font-style: italic; }
+.ms-doc .hljs-keyword, .ms-doc .hljs-selector-tag, .ms-doc .hljs-literal, .ms-doc .hljs-section, .ms-doc .hljs-doctag { color: #7a3ef0; }
+.ms-doc .hljs-string, .ms-doc .hljs-attr-value, .ms-doc .hljs-regexp, .ms-doc .hljs-addition { color: #1d7f4e; }
+.ms-doc .hljs-number, .ms-doc .hljs-symbol, .ms-doc .hljs-bullet { color: #b45309; }
+.ms-doc .hljs-title, .ms-doc .hljs-title.function_, .ms-doc .hljs-function .hljs-title { color: #2457d6; }
+.ms-doc .hljs-type, .ms-doc .hljs-built_in, .ms-doc .hljs-class .hljs-title, .ms-doc .hljs-title.class_ { color: #0f766e; }
+.ms-doc .hljs-attr, .ms-doc .hljs-attribute, .ms-doc .hljs-name, .ms-doc .hljs-tag { color: #b4235a; }
+.ms-doc .hljs-variable, .ms-doc .hljs-template-variable, .ms-doc .hljs-params { color: #3f3d56; }
+.ms-doc .hljs-meta { color: #6b7280; }
+.ms-doc .hljs-deletion { color: #b91c1c; }
+.ms-doc .hljs-emphasis { font-style: italic; }
+.ms-doc .hljs-strong { font-weight: 650; }

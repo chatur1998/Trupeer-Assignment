@@ -1,0 +1,22 @@
+{
+  "name": "markdown-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": ["packages/shared", "packages/server", "packages/web"],
+  "scripts": {
+    "postinstall": "npm run browsers --silent || echo 'Chromium download skipped (set CHROMIUM_PATH to use a system browser)'",
+    "browsers": "node packages/server/scripts/ensure-browser.mjs",
+    "build": "npm run build -w @studio/web",
+    "start": "npm run build && npm run start -w @studio/server",
+    "dev": "concurrently -k -n server,web -c blue,magenta \"npm run dev -w @studio/server\" \"npm run dev -w @studio/web\"",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/server && tsc -p packages/web",
+    "test": "npm test -w @studio/shared && npm test -w @studio/server",
+    "loadtest": "node packages/server/scripts/loadtest.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": { "node": ">=20" }
+}
