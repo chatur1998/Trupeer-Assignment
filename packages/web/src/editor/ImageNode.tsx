@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Image from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { Loader2, PencilRuler, ImageOff } from 'lucide-react';
+import { Loader2, PencilRuler, ImageOff, Captions } from 'lucide-react';
 import { assetIdFromUrl, renderAnnotatedSvg, viewRect } from '@studio/shared';
 import { useAsset, useEditsOverride } from '../lib/assetStore';
 
@@ -47,7 +47,7 @@ export const ImageNode = Image.extend<ImageNodeOptions & Record<string, unknown>
   },
 });
 
-function ImageView({ node, selected, extension, editor }: ReactNodeViewProps) {
+function ImageView({ node, selected, extension, editor, updateAttributes }: ReactNodeViewProps) {
   const { src, alt, uploadId, previewUrl } = node.attrs as {
     src: string;
     alt: string | null;
@@ -59,14 +59,19 @@ function ImageView({ node, selected, extension, editor }: ReactNodeViewProps) {
   const override = useEditsOverride();
   const prefix = useMemo(() => `im${++instance}`, []);
   const onEdit = (extension.options as ImageNodeOptions).onEditImage;
+  const [altDraft, setAltDraft] = useState<string | null>(null);
+  const saveAlt = () => {
+    if (altDraft !== null) updateAttributes({ alt: altDraft.trim() });
+    setAltDraft(null);
+  };
 
   let body: React.ReactNode;
   if (uploadId) {
     body = (
       <div className="ms-figure ms-uploading">
-        {previewUrl && <img src={previewUrl} alt="" />}
+        {previewUrl ? <img src={previewUrl} alt="" /> : <div className="ms-figure-loading" />}
         <span className="ms-upload-badge">
-          <Loader2 className="spin" size={14} /> Uploading…
+          <Loader2 className="spin" size={14} /> {previewUrl ? 'Uploading…' : 'Copying image…'}
         </span>
       </div>
     );
@@ -106,10 +111,49 @@ function ImageView({ node, selected, extension, editor }: ReactNodeViewProps) {
       {body}
       {assetId && entry?.status === 'ready' && editor.isEditable && !uploadId && (
         <div className="ms-image-actions" contentEditable={false}>
+          <button
+            type="button"
+            className={`btn btn-sm btn-floating${alt ? '' : ' btn-attention'}`}
+            title={alt ? `Alt text: ${alt}` : 'Add alt text (describes the image for screen readers and the PDF)'}
+            onClick={() => setAltDraft(alt ?? '')}
+          >
+            <Captions size={14} /> Alt
+          </button>
           <button type="button" className="btn btn-sm btn-floating" onClick={() => onEdit(assetId)}>
             <PencilRuler size={14} /> Edit image
           </button>
         </div>
+      )}
+      {altDraft !== null && (
+        <form
+          className="popover alt-pop"
+          contentEditable={false}
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveAlt();
+          }}
+        >
+          <label htmlFor={`${prefix}-alt`}>Alt text</label>
+          <textarea
+            id={`${prefix}-alt`}
+            autoFocus
+            rows={2}
+            value={altDraft}
+            placeholder="Describe what the screenshot shows"
+            onChange={(e) => setAltDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setAltDraft(null);
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                saveAlt();
+              }
+            }}
+          />
+          <div className="row">
+            <button type="button" className="btn btn-sm" onClick={() => setAltDraft(null)}>Cancel</button>
+            <button type="submit" className="btn btn-sm btn-primary">Save</button>
+          </div>
+        </form>
       )}
     </NodeViewWrapper>
   );

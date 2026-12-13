@@ -138,6 +138,13 @@ a { color: inherit; text-decoration: none; }
 .ms-image-node.is-selected .ms-figure > svg, .ms-image-node.is-selected .ms-figure > img { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-ring); }
 .ms-image-actions { position: absolute; top: 10px; right: 10px; opacity: 0; transform: translateY(-2px); transition: opacity 0.15s, transform 0.15s; }
 .ms-image-node:hover .ms-image-actions, .ms-image-node.is-selected .ms-image-actions { opacity: 1; transform: none; }
+.ms-image-actions { display: flex; gap: 6px; }
+.btn-attention { color: var(--warn); }
+.alt-pop { position: absolute; top: 48px; right: 10px; z-index: 20; width: 340px; padding: 12px; display: flex; flex-direction: column; gap: 8px; text-align: left; line-height: 1.4; }
+.alt-pop label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.alt-pop textarea { font: inherit; font-size: 13.5px; border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; resize: vertical; outline: none; }
+.alt-pop textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.alt-pop .row { display: flex; justify-content: flex-end; gap: 6px; }
 .ms-figure-loading { height: 220px; border-radius: 8px; background: linear-gradient(90deg, #f2f1f7, #f8f7fc, #f2f1f7); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
 .ms-uploading { position: relative; }
 .ms-uploading img { max-width: 100%; max-height: 420px; border-radius: 8px; opacity: 0.55; filter: saturate(0.6); }

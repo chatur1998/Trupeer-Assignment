@@ -147,6 +147,7 @@ export function ScreenshotEditor({ asset, documentId, onClose }: Props) {
       }
       if (!cancel) updateAnn(id, (a) => (a.type === 'text' ? { ...a, text } : a));
       setSelectedId(id);
+      setTool('select'); // like shapes: after placing text, the next click selects rather than adds another box
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editingText, edits],

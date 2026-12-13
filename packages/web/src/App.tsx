@@ -5,6 +5,15 @@ import { api } from './lib/api';
 import { relativeTime } from './lib/format';
 import { DocumentView } from './components/DocumentView';
 import { Toaster, toast } from './components/Toasts';
+import { pendingImageWork, waitForImageWork } from './editor/uploads';
+
+/** Don't leave a document while an image upload/copy into it is still running. */
+async function afterImageWork() {
+  if (!pendingImageWork()) return;
+  toast.info('Finishing image upload…');
+  await waitForImageWork();
+  await new Promise((r) => setTimeout(r, 50)); // let the editor apply the final swap
+}
 
 const docIdFromHash = () => /^#\/doc\/([\w-]+)/.exec(location.hash)?.[1] ?? null;
 
@@ -55,7 +64,15 @@ export function App() {
     setDoc((cur) => (cur && cur.id === d.id ? { ...cur, title: d.title } : cur));
   }, []);
 
+  const openDoc = async (e: React.MouseEvent, id: string) => {
+    if (!pendingImageWork()) return; // normal navigation via href
+    e.preventDefault();
+    await afterImageWork();
+    location.hash = `#/doc/${id}`;
+  };
+
   const createDoc = async () => {
+    await afterImageWork();
     const d = await api.createDocument('# Untitled\n\n');
     await refreshList();
     location.hash = `#/doc/${d.id}`;
@@ -63,6 +80,7 @@ export function App() {
 
   const duplicate = async (id: string) => {
     setMenuFor(null);
+    await afterImageWork();
     const d = await api.duplicateDocument(id);
     await refreshList();
     location.hash = `#/doc/${d.id}`;
@@ -96,7 +114,7 @@ export function App() {
           {loadError && <p className="history-error">Server unreachable: {loadError}</p>}
           {docs?.map((d) => (
             <div key={d.id} className={`doc-item${d.id === activeId ? ' is-active' : ''}`}>
-              <a href={`#/doc/${d.id}`} className="doc-link">
+              <a href={`#/doc/${d.id}`} className="doc-link" onClick={(e) => void openDoc(e, d.id)}>
                 <FileText size={15} />
                 <span className="doc-text">
                   <span className="doc-title">{d.title}</span>

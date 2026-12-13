@@ -12,7 +12,7 @@ import { AssetService } from './services/assets.js';
 import { DocumentService } from './services/documents.js';
 import { VersionService } from './services/versions.js';
 import { BrowserManager } from './export/browser.js';
-import { ExportQueue } from './export/queue.js';
+import { ExportQueue, type Renderer } from './export/queue.js';
 
 export interface AppContext {
   db: DB;
@@ -23,7 +23,7 @@ export interface AppContext {
   browsers: BrowserManager;
 }
 
-export async function buildApp(opts: { dbFile?: string; logger?: boolean } = {}) {
+export async function buildApp(opts: { dbFile?: string; logger?: boolean; render?: Renderer } = {}) {
   const app = Fastify({
     logger: opts.logger === false ? false : { level: process.env.LOG_LEVEL ?? 'info' },
     bodyLimit: 8 * 1024 * 1024,
@@ -41,6 +41,7 @@ export async function buildApp(opts: { dbFile?: string; logger?: boolean } = {})
     assets,
     { browsers, baseUrl, resolveBlob: (id) => assets.filePath(id) },
     app.log,
+    opts.render,
   );
   const ctx: AppContext = { db, assets, docs, versions, exports, browsers };
 
@@ -128,10 +129,9 @@ function registerRoutes(app: FastifyInstance, { assets, docs, versions, exports,
     const src = docs.get((req.params as P).id);
     // Duplicate images too, so editing a screenshot in the copy can't change the original.
     let md = src.markdown;
-    for (const a of assets.getMany(extractAssetIds(md))) {
-      const copy = await assets.create(fs.readFileSync(assets.filePath(a.id).path));
-      assets.updateEdits(copy.id, a.edits, copy.editsRevision, true);
-      md = md.split(`/api/assets/${a.id}`).join(`/api/assets/${copy.id}`);
+    for (const id of extractAssetIds(md)) {
+      const copy = assets.clone(id);
+      md = md.split(`/api/assets/${id}`).join(`/api/assets/${copy.id}`);
     }
     return docs.create(md.replace(/^(#\s+.+)$/m, '$1 (copy)'));
   });
@@ -145,6 +145,7 @@ function registerRoutes(app: FastifyInstance, { assets, docs, versions, exports,
     return assets.create(buf);
   });
   app.get('/api/assets/:id', async (req) => assets.get((req.params as P).id));
+  app.post('/api/assets/:id/clone', async (req) => assets.clone((req.params as P).id));
   app.get('/api/assets/:id/original', async (req, reply) => {
     const f = assets.filePath((req.params as P).id);
     // Originals are immutable (content-addressed), so cache forever.

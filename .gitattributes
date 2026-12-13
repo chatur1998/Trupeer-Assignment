@@ -1,0 +1,6 @@
+# Never diff/convert these as text (PDFs start with ASCII "%PDF-")
+*.pdf binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.woff2 binary

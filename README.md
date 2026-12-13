@@ -4,6 +4,16 @@ A standalone web app for writing documents in markdown, annotating the screensho
 
 > Built for the Trupeer *Markdown & Screenshot Editor* assignment. Product craft, reliability and engineering judgment were prioritised over feature count.
 
+![End-to-end: write, annotate and redact a screenshot, export a PDF, browse version history](docs/workflow.gif)
+
+| Editor | Screenshot editor |
+|---|---|
+| ![Markdown editor](docs/screenshots/editor.png) | ![Screenshot editor with blur, box, arrow and text](docs/screenshots/screenshot-editor.png) |
+| **Non-destructive crop** | **Version history (text + images)** |
+| ![Crop tool](docs/screenshots/crop.png) | ![Version preview](docs/screenshots/version-history.png) |
+
+A real exported PDF of the sample checkout document (after blurring, annotating and cropping its billing screenshot) is in [`docs/sample-export.pdf`](docs/sample-export.pdf).
+
 **Contents:** [Quick start](#quick-start) · [Features](#features) · [Architecture](#architecture) · [Data model](#data-model) · [Key flows](#key-flows) · [Decisions and tradeoffs](#key-decisions-and-tradeoffs) · [API](#http-api) · [Testing](#testing-and-verification) · [Known gaps / next steps](#what-doesnt-work-yet--what-id-do-next)
 
 ---
@@ -29,7 +39,7 @@ docker compose up --build       # → http://localhost:4310, data kept in a name
 |---|---|
 | `npm start` | Builds the web app and serves everything from one Node process on `:4310` |
 | `npm run dev` | API on `:4310` plus Vite with hot reload on `:5173` (proxied) |
-| `npm test` | Unit tests: shared renderer, markdown helpers, concurrency, versions, print HTML, export dedupe |
+| `npm test` | Unit, queue and end-to-end tests (the real-Chromium export tests skip themselves if no browser is installed) |
 | `npm run typecheck` | Strict TypeScript across all three packages |
 | `npm run loadtest` | Fires 12 uncached exports at once while simulating typing; asserts all complete, outputs are byte-identical, and reports editor save latency (`N=30 npm run loadtest` for more) |
 
@@ -53,6 +63,9 @@ docker compose up --build       # → http://localhost:4310, data kept in a name
 - Headings, lists, task lists, links, blockquotes, inline and fenced code (syntax-highlighted), and **tables** (insert, add and remove rows and columns).
 - **Images at the cursor** by upload button, **drag and drop** (lands between blocks), or **paste from clipboard**. You can keep typing while an upload runs; the image shows a local preview until it's stored.
 - Pasting plain-text markdown (from a README, say) is converted to rich content.
+- **Copying an image makes an independent copy.** Pasting an image (within a document, or from another document or tab) clones its asset, so annotating the copy never changes the original.
+- **Alt text** for every image (the *Alt* button on hover). It's written to the markdown and to the figure's accessible title in the PDF.
+- Switching documents while an image is still uploading waits for the upload to finish, so the image is never lost or put in the wrong document.
 - **Never loses work.** Every keystroke goes to localStorage first, debounced autosave goes to the backend, saves are retried when offline and flushed when the tab closes, and conflicts between tabs are detected. The save-status pill in the header always shows the true state.
 
 ### 2. Screenshot editor
@@ -297,7 +310,7 @@ Documents are plain markdown in SQLite. Images are standard references (`![alt](
 *Tradeoff:* when markdown round-trips through the editor, the formatting is normalized (for example, tables are re-padded). The meaning is preserved, and I verified this on all three samples.
 
 **2. Image edits are data, not pixels.**
-Each asset points to an immutable original plus an `edits` JSON in original-pixel coordinates. That is what makes "every annotation can still be moved, edited or deleted" and "crops can be adjusted or reset" hold permanently. Each upload gets its own asset row even when the bytes are identical, so editing one copy never changes another.
+Each asset points to an immutable original plus an `edits` JSON in original-pixel coordinates. That is what makes "every annotation can still be moved, edited or deleted" and "crops can be adjusted or reset" hold permanently. Each upload gets its own asset row even when the bytes are identical, so editing one copy never changes another. The same rule applies to **copy/paste**: a ProseMirror `transformPasted` hook swaps every pasted image for a placeholder and asks the server to **clone** the asset (a new row pointing at the same immutable file, with the edits copied). Edits are therefore always scoped to one image in one place. Dragging an image within a document is a move, so it isn't cloned.
 
 **3. One renderer for the editor, the screenshot canvas and the PDF.**
 `renderAnnotatedSvg()` lives in `shared/` and is called in all three places. That is the guarantee that annotations appear "in the exact position shown in the editor". Annotations are SVG vectors, so they are crisp at any zoom and their text is selectable in the PDF.
@@ -312,7 +325,7 @@ Launching a browser per export costs hundreds of milliseconds and about 150 MB, 
 
 **6. Pagination is deterministic CSS plus a markdown-it rule, not guesswork.**
 - Figures use `break-inside: avoid` and their size is capped by `min(column width, natural width, max-height × aspect ratio)`, so the 1920×3740 capture always fits on a single page. The same sizing rule is used in the editor.
-- A markdown-it core rule wraps each heading with the block that follows it in an unbreakable container (**keep-with-next**), so a heading is never left at the bottom of a page. Very long followers stay breakable and rely on `break-after: avoid-page`.
+- A markdown-it core rule wraps each heading with the block that follows it in an unbreakable container (**keep-with-next**), so a heading is never left at the bottom of a page. Very long followers (big tables or code) stay breakable and rely on `break-after: avoid-page`; this is verified by a stress test (see [Testing](#testing-and-verification)).
 - Table headers repeat and rows never split. Code wraps instead of being clipped.
 - Raw HTML in markdown is **escaped**, because the print page runs in a real browser with access to the local server. External images aren't fetched, which keeps exports deterministic and offline.
 
@@ -343,6 +356,7 @@ We use Node's **built-in** `node:sqlite` driver through a thin wrapper (`server/
 | `POST` | `/api/documents/:id/duplicate` | Duplicate (also clones its images) |
 | `POST` | `/api/assets` | Upload image (multipart, PNG/JPEG/WebP/GIF, EXIF-rotated) |
 | `GET` | `/api/assets/:id` | Metadata + current edits |
+| `POST` | `/api/assets/:id/clone` | Independent copy (same file, copied edits), used on paste and duplicate |
 | `GET` | `/api/assets/:id/original` | Original bytes (immutable, cached forever) |
 | `PUT` | `/api/assets/:id/edits` | Save `{edits, baseRevision, documentId}` → `409` on conflict |
 | `GET` | `/api/documents/:id/versions` | Version list |
@@ -360,36 +374,56 @@ Errors are always JSON: `{ "error": "message", "code": "conflict" | "not_found" 
 
 ## Testing and verification
 
-**Automated**
-- `npm test` covers: renderer viewBox and crop, baked mode never referencing the original, text escaping, rendering determinism, invalid-edit fallback, rect normalization, asset-ID extraction, markdown normalization, save conflicts and idempotency, version coalescing and restore of text plus image edits, crop pixel snapping, upload validation and per-upload edit isolation, print HTML (figure sizing, keep-with-next, HTML escaping, task lists), and export dedupe.
-- `npm run typecheck` runs strict TypeScript over all packages.
-- `npm run loadtest` runs concurrent uncached exports while typing.
+Every claim below can be reproduced with the command next to it.
 
-**Measured on the sample documents**
+### Automated (`npm test`, 23 tests)
 
-| Check | Result |
+| Area | What's tested |
 |---|---|
-| 15 concurrent uncached exports | All done in 7.2 s, 0 failures |
-| Editor save latency during that load | p50 ≈ 4 ms, p95 ≈ 17 ms |
-| Same document exported repeatedly (uncached) | Byte-identical SHA-256 |
-| Chromium killed mid-render | Jobs retried automatically, all completed |
-| 4K image in the PDF | Embedded at 3840×2160 |
-| Tall 1920×3740 capture | On a single page |
-| Blurred and cropped screenshot | Embedded bitmap is blurred and cropped (not extractable) |
-| Annotation label text | Selectable and copyable in the PDF |
-| Markdown round-trip of all samples | Meaning preserved (only formatting normalized) |
+| Shared renderer | viewBox follows the crop; baked mode never references the original; text escaping; deterministic output |
+| Data model | Edit validation; rect normalization; asset-id extraction; markdown normalization |
+| Persistence | Optimistic concurrency (`409`); idempotent saves; version coalescing; restore of text **and** image edits; crop pixel snapping |
+| Images | Upload validation; per-upload edit isolation; **clone gives an independent copy sharing the file** |
+| Print HTML | Figure sizing; keep-with-next wrapper; raw HTML escaped; task lists |
+| **Export queue** (`test/queue.test.ts`) | 12 jobs never exceed the concurrency limit; transient failure is retried and succeeds; permanent failure ends `failed` with a user-safe message; a hung render is killed by the timeout; **the PDF uses the snapshot, not later edits**; jobs left `running` by a crash are re-queued on boot; identical concurrent requests render once |
+| **Real export** (`test/export.e2e.test.ts`) | All three sample documents through real Chromium: two independent renders are **byte-identical**; the 4K screenshot is embedded at **3840 px**; a blurred and cropped image is embedded **as the cropped bitmap only** |
+
+### Hard PDF cases
+
+`packages/server/scripts/check-pdf.py` (needs `pip install pymupdf`) inspects the PDF file itself. For each one it reports orphaned headings, images split across pages, every embedded image's pixel size, and whether text is selectable.
+
+| Check | Command | Result |
+|---|---|---|
+| All three sample PDFs | `python3 packages/server/scripts/check-pdf.py <pdfs>` | All pass: 0 orphaned headings, 0 split images, images at original size (3840×2160, 1920×3740, 1800×906…), text selectable |
+| Headings before long tables and code at many page positions | `python3 packages/server/scripts/check-pdf.py --stress 12` | 12 generated documents, 145 pages: **0 orphaned headings** |
+| Is the stress check meaningful? | Same documents rendered with the page-break rules removed | **14 orphaned headings**, so the detector catches orphans and the rules prevent them |
+| Annotation positions | Visual comparison of editor and PDF ([`docs/sample-export.pdf`](docs/sample-export.pdf)) | Identical: both use `renderAnnotatedSvg()` |
+| Annotation text selectable | Extract text from the sample PDF | "Credit applied to INV-0804" is extractable |
+
+### Load (`npm run loadtest`, defaults: 12 uncached exports across the 3 samples)
+
+| Measure | Result (laptop-class, 2 cores) |
+|---|---|
+| 12 concurrent uncached exports | All done in **8.2 s**, 0 failures |
+| Repeat exports of each document | **Byte-identical** |
+| Editor save latency during the load | p50 **3.1 ms**, p95 **26 ms** |
+| Chromium killed mid-render (manual) | Jobs retried automatically and completed |
+
+### Browser end-to-end (manual scripts, Playwright)
+Annotate → save → reload → still editable; crop → reset; copy an image from document A into B, edit it in B, A unchanged; switch documents during a slow upload (image kept in the right document); restore an old version (text and image edits both revert).
 
 ---
 
 ## What doesn't work yet / what I'd do next
 
 - **Real-time collaboration.** Conflicts are detected and resolved by choosing one version for the whole document, not merged. The next step is Yjs on the ProseMirror document.
-- **Copy-pasting an image between documents** shares its asset, so edits in one document show up in the other. Duplicating a document clones its assets correctly. Fix: clone the asset on paste when it belongs to another document.
 - **No garbage collection** for old PDFs, baked bitmaps or orphaned blobs. A periodic sweep would handle all three.
 - **Screenshot editor:** no shape rotation, no text background box, no copy/paste of annotations. Chrome can draw a faint tile seam in the *live* blur on very large regions; the exported, baked blur is unaffected.
-- **Pagination edge case:** a heading followed by a very long code block or table relies on Chromium's `break-after: avoid`. A post-layout measurement pass would make this airtight.
+- **Pagination:** headings followed by very long code or tables rely on Chromium's `break-after: avoid`. It held in every stress test (0 orphans in 145 pages), but it's a browser behaviour rather than our own layout pass. A post-layout measurement pass would make it a guarantee.
 - **Horizontal scaling:** move export workers to a separate process (the jobs table already supports multiple workers through atomic claims) or to Redis/BullMQ.
-- **Smaller items:** the bundle is about 1.1 MB (lazy-load the highlight grammars); no alt-text or caption editor; no markdown/zip import in the UI (the importer exists server-side in `seed.ts`); mobile layout is basic.
+- **Leaving with the browser Back button during an upload** isn't intercepted (links in the app are), so that one upload can be lost. A `popstate` guard would close this.
+- **Very large documents:** the editor serializes the whole document to markdown on each change. That's a few milliseconds at these sizes; for book-length documents I'd serialize inside the autosave debounce instead.
+- **Smaller items:** the bundle is about 1.1 MB (lazy-load the highlight grammars); no markdown/zip import in the UI (the importer exists server-side in `seed.ts`); mobile layout is basic; no image captions.
 
 ---
 

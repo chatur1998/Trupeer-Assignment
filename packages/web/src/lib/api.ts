@@ -58,6 +58,7 @@ export const api = {
     fd.append('file', file, name);
     return request<AssetDTO>('POST', '/api/assets', fd);
   },
+  cloneAsset: (id: string) => request<AssetDTO>('POST', `/api/assets/${id}/clone`),
   getAsset: (id: string) => request<AssetDTO>('GET', `/api/assets/${id}`),
   saveEdits: (id: string, edits: ImageEdits, baseRevision: number, documentId: string, force = false) =>
     request<AssetDTO>('PUT', `/api/assets/${id}/edits`, { edits, baseRevision, documentId, force }),

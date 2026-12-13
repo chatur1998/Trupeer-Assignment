@@ -94,6 +94,23 @@ export class AssetService {
     return toDto(row);
   }
 
+  /**
+   * A new, independent asset for the same image: shares the immutable file on disk
+   * (no bytes copied), copies the current edits. Used when an image is pasted or a
+   * document duplicated, so the copy can be edited without affecting the source.
+   */
+  clone(id: string): AssetDTO {
+    const src = this.row(id);
+    const row: AssetRow = { ...src, id: nanoid(12), edits_revision: 0, created_at: nowIso() };
+    this.db
+      .prepare(
+        `INSERT INTO assets (id, sha256, file_name, mime, width, height, bytes, edits_json, edits_revision, created_at)
+         VALUES (@id, @sha256, @file_name, @mime, @width, @height, @bytes, @edits_json, @edits_revision, @created_at)`,
+      )
+      .run(row);
+    return toDto(row);
+  }
+
   get(id: string): AssetDTO {
     return toDto(this.row(id));
   }

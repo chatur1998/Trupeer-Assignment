@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { normalizeMarkdown } from '@studio/shared';
 import { EditorContent, useEditor, type Editor as TEditor } from '@tiptap/react';
 import { buildExtensions } from './extensions';
-import { imageFiles, insertImages, looksLikeMarkdown } from './uploads';
+import { cloneImages, imageFiles, insertImages, looksLikeMarkdown, markPastedImagesForCloning } from './uploads';
 import { Toolbar } from './Toolbar';
 
 interface Props {
@@ -28,6 +28,12 @@ export function MarkdownEditor({ contentKey, markdown, onChange, onEditImage, on
     autofocus: false,
     editorProps: {
       attributes: { class: 'ms-doc ms-editor', spellcheck: 'true' },
+      transformPasted(slice, view) {
+        const pending = new Map<string, string>();
+        const out = markPastedImagesForCloning(slice, view, pending);
+        if (pending.size) queueMicrotask(() => editorRef.current && cloneImages(editorRef.current, pending));
+        return out;
+      },
       handlePaste(view, event) {
         const files = imageFiles(event.clipboardData?.files);
         if (files.length) {

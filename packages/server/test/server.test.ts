@@ -67,6 +67,19 @@ test('uploads reject non-images and keep separate edit state per upload', async 
   assert.equal(assets.get(b.id).edits.annotations.length, 0);
 });
 
+test('cloning an image gives an independent copy that shares the file', async () => {
+  const { assets } = built.ctx;
+  const a = await assets.create(await png(50, 40));
+  assets.updateEdits(a.id, { version: 1, crop: null, annotations: [{ type: 'rect', id: 'r', x: 1, y: 1, w: 10, h: 10, stroke: '#ff0000', strokeWidth: 2, fill: false }] }, 0);
+  const c = assets.clone(a.id);
+  assert.notEqual(c.id, a.id);
+  assert.equal(c.edits.annotations.length, 1, 'edits copied');
+  assert.equal(assets.filePath(c.id).path, assets.filePath(a.id).path, 'same immutable file, no bytes copied');
+  assets.updateEdits(c.id, { version: 1, crop: { x: 0, y: 0, w: 20, h: 20 }, annotations: [] }, c.editsRevision);
+  assert.equal(assets.get(a.id).edits.annotations.length, 1, 'source untouched');
+  assert.equal(assets.get(a.id).edits.crop, null);
+});
+
 test('print HTML: figures, keep-with-next, no raw HTML', () => {
   const asset = { id: 'img123', width: 1920, height: 3740, mime: 'image/png', url: '/u', edits: { version: 1 as const, crop: null, annotations: [] }, editsRevision: 0 };
   const html = renderPrintHtml({

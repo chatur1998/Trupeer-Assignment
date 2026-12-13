@@ -28,6 +28,8 @@ interface JobRow {
   finished_at: string | null;
 }
 
+export type Renderer = typeof renderPdf;
+
 type Logger = { info: (o: object, m?: string) => void; warn: (o: object, m?: string) => void; error: (o: object, m?: string) => void };
 
 /**
@@ -55,6 +57,8 @@ export class ExportQueue {
     private assets: AssetService,
     private deps: RenderDeps,
     private log: Logger,
+    /** Injectable so tests can exercise retries, timeouts and concurrency without Chromium. */
+    private renderFn: Renderer = renderPdf,
   ) {
     fs.mkdirSync(paths.exports, { recursive: true });
   }
@@ -210,7 +214,7 @@ export class ExportQueue {
     const timer = setTimeout(() => ctl.abort(new Error(`Export timed out after ${config.exportTimeoutMs / 1000}s`)), config.exportTimeoutMs);
     try {
       const { pdf, pages } = await Promise.race([
-        renderPdf(snap, this.deps, ctl.signal),
+        this.renderFn(snap, this.deps, ctl.signal),
         new Promise<never>((_, rej) => ctl.signal.addEventListener('abort', () => rej(ctl.signal.reason), { once: true })),
       ]);
       const fileName = `${job.content_hash.slice(0, 40).replace(/[^a-z0-9]/gi, '')}-${job.id}.pdf`;
