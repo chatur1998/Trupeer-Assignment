@@ -14,7 +14,7 @@ A standalone web app for writing documents in markdown, annotating the screensho
 npm install && npm start        # → http://localhost:4310
 ```
 
-- Requires **Node 20+** (`.nvmrc` pins 22).
+- Requires **Node 22.13 or newer** (tested on 22 and 26; `.nvmrc` pins 22). There are no native modules to compile, so `npm install` works on any OS or CPU.
 - `npm install` also downloads Playwright's Chromium once (about 150 MB). It is used only to render PDFs.
   To use a browser already on your machine instead: `CHROMIUM_PATH=/path/to/chrome npm install`, then the same variable for `npm start`.
 - The three sample documents in [`samples/`](samples) are imported automatically on first start, including the hard cases: the 4K image, the very tall capture and the transparent PNG.
@@ -158,7 +158,7 @@ data/                         Created at runtime (git-ignored)
 
 **Why a three-package monorepo:** the `shared` package is the architectural core. The edit model, the image renderer and the document CSS are imported by both the browser and the PDF renderer, so they cannot diverge. Server and web never duplicate this logic.
 
-**Stack:** TypeScript everywhere · React 19 + Vite · TipTap 3 (ProseMirror) + `@tiptap/markdown` · Fastify 5 · better-sqlite3 · sharp · Playwright (Chromium) · markdown-it + highlight.js · pdf-lib · zod.
+**Stack:** TypeScript everywhere · React 19 + Vite · TipTap 3 (ProseMirror) + `@tiptap/markdown` · Fastify 5 · SQLite via Node's built-in `node:sqlite` · sharp · Playwright (Chromium) · markdown-it + highlight.js · pdf-lib · zod.
 
 ---
 
@@ -327,6 +327,7 @@ Each version stores the full markdown plus the edits of every image it reference
 
 **10. SQLite instead of Postgres.**
 The brief asks for local persistence and no cloud setup. SQLite in WAL mode gives transactions and concurrent readers with zero configuration. The service layer is plain SQL behind small classes, so swapping the database is contained.
+We use Node's **built-in** `node:sqlite` driver through a thin wrapper (`server/src/db.ts`) rather than a native addon such as `better-sqlite3`. Native addons need a prebuilt binary for every Node version, OS and CPU, and fail to install (C++ compile errors) on Node releases they don't support yet. The built-in module ships with Node, so there is nothing to compile. The wrapper adds statement caching and nestable transactions (SAVEPOINTs).
 
 ---
 

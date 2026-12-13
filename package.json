@@ -3,7 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "workspaces": ["packages/shared", "packages/server", "packages/web"],
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/web"
+  ],
   "scripts": {
     "postinstall": "npm run browsers --silent || echo 'Chromium download skipped (set CHROMIUM_PATH to use a system browser)'",
     "browsers": "node packages/server/scripts/ensure-browser.mjs",
@@ -18,5 +22,7 @@
     "concurrently": "^9.1.0",
     "typescript": "^5.7.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=22.13"
+  }
 }

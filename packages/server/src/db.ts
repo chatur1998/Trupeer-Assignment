@@ -1,8 +1,104 @@
-import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
-export type DB = Database.Database;
+/**
+ * SQLite via Node's BUILT-IN driver (`node:sqlite`, Node ≥ 22.13).
+ *
+ * We deliberately avoid native addons such as better-sqlite3: they need a prebuilt
+ * binary for every Node version / OS / CPU, and fail to install (C++ compile errors)
+ * on a Node release they don't support yet. The built-in module ships with Node, so
+ * `npm install` has nothing to compile.
+ *
+ * `DB` is a thin wrapper exposing the small surface our services use:
+ * prepare(), exec(), pragma(), transaction() (nestable, via SAVEPOINTs) and close().
+ */
+const require = createRequire(import.meta.url);
+
+// Node 22/23 print an "SQLite is experimental" warning on first load. The API we use
+// is stable in practice; silence only that specific warning.
+const emitWarning = process.emitWarning;
+process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+  const msg = typeof warning === 'string' ? warning : warning?.message;
+  if (msg && msg.includes('SQLite is an experimental feature')) return;
+  return (emitWarning as (...a: unknown[]) => void).call(process, warning, ...rest);
+}) as typeof process.emitWarning;
+const { DatabaseSync: Database } = require('node:sqlite') as typeof import('node:sqlite');
+process.emitWarning = emitWarning;
+
+type Params = Record<string, unknown> | unknown;
+
+export interface Statement {
+  run(...params: Params[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+  get(...params: Params[]): unknown;
+  all(...params: Params[]): unknown[];
+}
+
+export class DB {
+  private depth = 0;
+  private cache = new Map<string, StatementSync>();
+
+  constructor(private raw: DatabaseSync) {}
+
+  /** Prepared statements are cached: services call prepare() on every request. */
+  prepare(sql: string): Statement {
+    let stmt = this.cache.get(sql);
+    if (!stmt) {
+      stmt = this.raw.prepare(sql);
+      this.cache.set(sql, stmt);
+    }
+    // node:sqlite returns null-prototype objects; spread into plain objects so
+    // they behave like normal JSON-able rows everywhere.
+    const s = stmt;
+    return {
+      run: (...p) => s.run(...(p as never[])),
+      get: (...p) => {
+        const row = s.get(...(p as never[]));
+        return row ? { ...row } : undefined;
+      },
+      all: (...p) => s.all(...(p as never[])).map((r) => ({ ...r })),
+    };
+  }
+
+  exec(sql: string): void {
+    this.raw.exec(sql);
+  }
+
+  /** `pragma('journal_mode = WAL')`, or `pragma('user_version', true)` → the single value. */
+  pragma(cmd: string, simple = false): unknown {
+    const rows = this.raw.prepare(`PRAGMA ${cmd}`).all() as Record<string, unknown>[];
+    return simple ? (rows[0] ? Object.values(rows[0])[0] : undefined) : rows;
+  }
+
+  /**
+   * Wrap `fn` in a transaction and return a function that runs it (same shape as
+   * better-sqlite3). Nested calls become SAVEPOINTs, so a service that uses a
+   * transaction can safely be called from inside another one.
+   */
+  transaction<T>(fn: () => T): () => T {
+    return () => {
+      const sp = `sp${this.depth}`;
+      this.raw.exec(this.depth === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${sp}`);
+      this.depth++;
+      try {
+        const result = fn();
+        this.depth--;
+        this.raw.exec(this.depth === 0 ? 'COMMIT' : `RELEASE ${sp}`);
+        return result;
+      } catch (err) {
+        this.depth--;
+        this.raw.exec(this.depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
+        throw err;
+      }
+    };
+  }
+
+  close() {
+    this.cache.clear();
+    this.raw.close();
+  }
+}
 
 /**
  * Forward-only migrations. Each entry runs once, in order, inside a transaction;
@@ -69,7 +165,7 @@ const MIGRATIONS: string[] = [
 
 export function openDb(file: string): DB {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
+  const db = new DB(new Database(file));
   // WAL: readers never block the writer, so the editor stays snappy while
   // export workers update job rows.
   db.pragma('journal_mode = WAL');
@@ -81,7 +177,7 @@ export function openDb(file: string): DB {
 }
 
 function migrate(db: DB) {
-  const current = db.pragma('user_version', { simple: true }) as number;
+  const current = Number(db.pragma('user_version', true) ?? 0);
   for (let v = current; v < MIGRATIONS.length; v++) {
     db.transaction(() => {
       db.exec(MIGRATIONS[v]);
