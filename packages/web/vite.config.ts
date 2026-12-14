@@ -9,5 +9,16 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': api, '/fonts': api },
   },
-  build: { sourcemap: true, chunkSizeWarningLimit: 1500 },
+  build: {
+    sourcemap: true,
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      onwarn(warning, warn) {
+        // zod 4 ships explanatory comments next to /*@__PURE__*/ markers; Rollup just
+        // drops them. Harmless, but it prints like an error on every build.
+        if (warning.code === 'INVALID_ANNOTATION' && warning.id?.includes('node_modules/zod/')) return;
+        warn(warning);
+      },
+    },
+  },
 });
