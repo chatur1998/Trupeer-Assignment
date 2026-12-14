@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp, { type OverlayOptions } from 'sharp';
 import { type Annotation, type AssetDTO, viewRect } from '@studio/shared';
 import { paths } from '../config.js';
 
@@ -52,7 +52,7 @@ export async function bakeImage(asset: AssetDTO, sourcePath: string, sourceSha: 
 
   if (blurs.length) {
     const raw = await base.raw().toBuffer({ resolveWithObject: true });
-    const composites: sharp.OverlayOptions[] = [];
+    const composites: OverlayOptions[] = [];
     for (const b of blurs) {
       const r = clampRect(b, W, H);
       if (!r) continue;

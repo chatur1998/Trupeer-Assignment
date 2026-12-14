@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { nanoid } from 'nanoid';
 import {
   type AssetDTO,
@@ -47,7 +47,7 @@ export class AssetService {
    */
   async create(input: Buffer): Promise<AssetDTO> {
     let buf = input;
-    let meta: sharp.Metadata;
+    let meta: Metadata;
     try {
       meta = await sharp(buf, { animated: true }).metadata();
     } catch {
